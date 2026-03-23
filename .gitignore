@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+.vite/
+
+# Build output
+out/
+dist/
+
+# Python build artifacts
+python/dist/
+python/build/
+python/__pycache__/
+python/*.exe
+python/*.pyc
+python/batch_results/
+python/batch_exports/
+python/batch_studio/
+python/ocr_studio_cache/
+python/ocr_history/
+python/*.json
+python/key.env
+
+# Bundled assets (downloaded via scripts, not committed)
+build/poppler/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor
+.vscode/
+.idea/
+*.swp
+
+# Logs
+*.log
+npm-debug.log*
+
+# Env
+.env
+.env.local

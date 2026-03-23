@@ -1,0 +1,64 @@
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Syne:wght@700;800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background:             220 20% 5%;
+    --foreground:             210 25% 80%;
+
+    --card:                   220 18% 8%;
+    --card-foreground:        210 25% 80%;
+
+    --border:                 215 20% 14%;
+    --input:                  215 20% 12%;
+    --ring:                   195 100% 50%;
+
+    --primary:                195 100% 50%;
+    --primary-foreground:     220 20% 5%;
+
+    --secondary:              215 20% 14%;
+    --secondary-foreground:   210 25% 80%;
+
+    --muted:                  215 20% 12%;
+    --muted-foreground:       215 18% 38%;
+
+    --accent:                 215 20% 11%;
+    --accent-foreground:      210 25% 80%;
+
+    --destructive:            350 90% 60%;
+    --destructive-foreground: 0 0% 100%;
+
+    --radius: 0.25rem;
+
+    /* Sidebar tokens */
+    --sidebar-background:           220 18% 7%;
+    --sidebar-foreground:           210 20% 72%;
+    --sidebar-primary:              195 100% 50%;
+    --sidebar-primary-foreground:   220 20% 5%;
+    --sidebar-accent:               215 20% 12%;
+    --sidebar-accent-foreground:    210 25% 88%;
+    --sidebar-border:               215 20% 12%;
+    --sidebar-ring:                 195 100% 50%;
+  }
+}
+
+@layer base {
+  * { @apply border-border; }
+  html, body, #root {
+    @apply h-full overflow-hidden bg-background text-foreground;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  /* Scrollbars */
+  ::-webkit-scrollbar       { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: hsl(var(--border)); border-radius: 2px; }
+  ::-webkit-scrollbar-thumb:hover { background: hsl(var(--muted-foreground)); }
+
+  /* Electron drag region */
+  .drag-region { -webkit-app-region: drag; }
+  .no-drag     { -webkit-app-region: no-drag; }
+}

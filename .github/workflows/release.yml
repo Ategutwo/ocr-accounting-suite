@@ -1,0 +1,140 @@
+name: Build & Release
+
+# Triggers only on version tags: v1.0.0, v1.2.3, etc.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write   # needed to create GitHub Releases
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest   # Must be Windows to build Squirrel installer
+
+    steps:
+      # ── 1. Checkout ──────────────────────────────────────────────────────────
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ── 2. Set up Node.js ────────────────────────────────────────────────────
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      # ── 3. Set up Python ─────────────────────────────────────────────────────
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      # ── 4. Install Python dependencies ───────────────────────────────────────
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller
+          pip install flask flask-cors
+          pip install paddlepaddle paddleocr
+          pip install pillow numpy pypdf openpyxl
+          pip install anthropic
+
+      # ── 5. Build Python servers with PyInstaller ─────────────────────────────
+      - name: Build batch_server.exe
+        working-directory: python
+        run: python -m PyInstaller batch_server.spec --clean --noconfirm
+
+      - name: Build paddle_ocr_server.exe
+        working-directory: python
+        run: python -m PyInstaller paddle_ocr_server.spec --clean --noconfirm
+
+      - name: Copy bundled executables to python/
+        run: |
+          Copy-Item "python/dist/batch_server/batch_server.exe"           "python/batch_server.exe"        -Force
+          Copy-Item "python/dist/paddle_ocr_server/paddle_ocr_server.exe" "python/paddle_ocr_server.exe"   -Force
+        shell: pwsh
+
+      # ── 6. Download and bundle Poppler ───────────────────────────────────────
+      - name: Download Poppler for Windows
+        run: powershell -ExecutionPolicy Bypass -File scripts/download-poppler.ps1
+        shell: pwsh
+
+      # ── 7. Install Node dependencies ─────────────────────────────────────────
+      - name: Install Node dependencies
+        run: npm ci
+
+      # ── 8. Extract version from tag ──────────────────────────────────────────
+      - name: Extract version from tag
+        id: version
+        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+        shell: bash
+
+      # ── 9. Update version in package.json ────────────────────────────────────
+      - name: Set version in package.json
+        run: |
+          $pkg = Get-Content package.json | ConvertFrom-Json
+          $pkg.version = "${{ steps.version.outputs.VERSION }}"
+          $pkg | ConvertTo-Json -Depth 10 | Set-Content package.json
+        shell: pwsh
+
+      # ── 10. Build Electron installer ─────────────────────────────────────────
+      - name: Build Electron installer
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run make
+
+      # ── 11. Find installer files ─────────────────────────────────────────────
+      - name: Find installer artifacts
+        id: artifacts
+        run: |
+          $setupExe = Get-ChildItem -Path "out/make" -Recurse -Filter "*Setup*.exe" | Select-Object -First 1 -ExpandProperty FullName
+          $setupMsi = Get-ChildItem -Path "out/make" -Recurse -Filter "*.msi" | Select-Object -First 1 -ExpandProperty FullName
+          echo "SETUP_EXE=$setupExe" >> $env:GITHUB_OUTPUT
+          echo "SETUP_MSI=$setupMsi" >> $env:GITHUB_OUTPUT
+          Write-Host "Found installer: $setupExe"
+        shell: pwsh
+
+      # ── 12. Generate release notes from CHANGELOG ────────────────────────────
+      - name: Extract release notes
+        id: changelog
+        run: |
+          $version = "${{ steps.version.outputs.VERSION }}"
+          $content = Get-Content CHANGELOG.md -Raw
+          # Extract section for this version
+          $pattern = "## \[$version\].*?(?=## \[|\z)"
+          $match = [regex]::Match($content, $pattern, [System.Text.RegularExpressions.RegexOptions]::Singleline)
+          if ($match.Success) {
+            $notes = $match.Value.Trim()
+          } else {
+            $notes = "Release $version"
+          }
+          # Write to file to avoid escaping issues
+          $notes | Out-File -FilePath release_notes.txt -Encoding utf8
+        shell: pwsh
+
+      # ── 13. Create GitHub Release ─────────────────────────────────────────────
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: OCR Accounting Suite v${{ steps.version.outputs.VERSION }}
+          body_path: release_notes.txt
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-beta') || contains(github.ref_name, '-alpha') }}
+          files: |
+            ${{ steps.artifacts.outputs.SETUP_EXE }}
+            ${{ steps.artifacts.outputs.SETUP_MSI }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # ── 14. Upload artifacts for debugging ───────────────────────────────────
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installer-${{ steps.version.outputs.VERSION }}
+          path: out/make/**/*
+          retention-days: 30
